@@ -1,0 +1,126 @@
+import Phaser from "phaser";
+import type { GameState } from "../systems/GameState";
+import { Joystick } from "../ui/Joystick";
+import { JournalPanel } from "../ui/JournalPanel";
+import { InventoryPanel } from "../ui/InventoryPanel";
+import { CauldronPanel } from "../ui/CauldronPanel";
+import { Palette } from "../data/palette";
+import type { TownScene } from "./TownScene";
+
+export class UIScene extends Phaser.Scene {
+  private gameState!: GameState;
+  private townScene!: TownScene;
+  private journalPanel!: JournalPanel;
+  private inventoryPanel!: InventoryPanel;
+  private cauldronPanel!: CauldronPanel;
+  private hintText!: Phaser.GameObjects.Text;
+  private interactBtnBg!: Phaser.GameObjects.Arc;
+  private toastContainer!: Phaser.GameObjects.Container;
+  private interactZoneParts: Phaser.GameObjects.GameObject[] = [];
+
+  constructor() {
+    super("UI");
+  }
+
+  create(data: { gameState: GameState; townScene: TownScene }): void {
+    this.gameState = data.gameState;
+    this.townScene = data.townScene;
+
+    new Joystick(this, 60, this.scale.height - 90);
+
+    this.buildHudButtons();
+    this.buildInteractButton();
+    this.buildHintText();
+    this.toastContainer = this.add.container(this.scale.width / 2, 40).setScrollFactor(0).setDepth(30000);
+
+    this.journalPanel = new JournalPanel(this, this.gameState);
+    this.inventoryPanel = new InventoryPanel(this, this.gameState);
+    this.cauldronPanel = new CauldronPanel(this, this.gameState);
+
+    this.events.on("open-cauldron", () => this.cauldronPanel.open());
+    this.gameState.on("mix-success", (info: { potion: string; isNewDiscovery: boolean }) => {
+      if (info.isNewDiscovery) this.showToast("New recipe added to your journal!");
+    });
+    this.events.on("order-delivered", (name: string) => this.showToast(`${name} is delighted with your potion!`));
+  }
+
+  private buildHudButtons(): void {
+    const startX = this.scale.width - 30;
+    const y = 30;
+    const spacing = 44;
+
+    const journalBtn = this.add.image(startX - spacing, y, "icon-journal").setScrollFactor(0).setInteractive({ useHandCursor: true }).setScale(1.6);
+    journalBtn.on("pointerup", () => this.journalPanel.open());
+
+    const inventoryBtn = this.add.image(startX, y, "icon-inventory").setScrollFactor(0).setInteractive({ useHandCursor: true }).setScale(1.6);
+    inventoryBtn.on("pointerup", () => this.inventoryPanel.open());
+
+    this.add
+      .circle(startX - spacing, y, 20, 0x000000, 0.15)
+      .setScrollFactor(0)
+      .setDepth(journalBtn.depth - 1);
+    this.add
+      .circle(startX, y, 20, 0x000000, 0.15)
+      .setScrollFactor(0)
+      .setDepth(inventoryBtn.depth - 1);
+  }
+
+  private buildInteractButton(): void {
+    const x = this.scale.width - 46;
+    const y = this.scale.height - 90;
+    this.interactBtnBg = this.add.circle(x, y, 30, Palette.gold, 0.9).setScrollFactor(0).setDepth(10000);
+    const icon = this.add.image(x, y, "icon-cauldron").setScrollFactor(0).setDepth(10001).setScale(1.4);
+    const zone = this.add.zone(x, y, 70, 70).setScrollFactor(0).setInteractive({ useHandCursor: true }).setDepth(10002);
+    zone.on("pointerup", () => this.townScene.triggerInteract());
+    this.interactBtnBg.setVisible(false);
+    icon.setVisible(false);
+    zone.setVisible(false);
+    this.interactZoneParts = [this.interactBtnBg, icon, zone];
+  }
+
+  private buildHintText(): void {
+    this.hintText = this.add
+      .text(this.scale.width / 2, this.scale.height - 130, "", {
+        fontFamily: "monospace",
+        fontSize: "12px",
+        color: "#ffffff",
+        backgroundColor: "#2a2030cc",
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(0.5, 1)
+      .setScrollFactor(0)
+      .setDepth(10000);
+  }
+
+  private showToast(message: string): void {
+    const t = this.add
+      .text(0, 0, message, {
+        fontFamily: "Georgia, serif",
+        fontSize: "13px",
+        color: "#ead9b6",
+        backgroundColor: "#2a2030e6",
+        padding: { x: 10, y: 6 },
+        align: "center",
+      })
+      .setOrigin(0.5, 0);
+    this.toastContainer.add(t);
+    this.tweens.add({
+      targets: t,
+      y: t.y + 30,
+      alpha: 0,
+      duration: 2200,
+      delay: 800,
+      onComplete: () => t.destroy(),
+    });
+  }
+
+  update(): void {
+    const hint = this.townScene.getInteractionHint();
+    this.hintText.setText(hint ?? "");
+    this.hintText.setVisible(!!hint);
+    const showInteract = !!hint;
+    for (const part of this.interactZoneParts) {
+      (part as Phaser.GameObjects.Arc | Phaser.GameObjects.Image | Phaser.GameObjects.Zone).setVisible(showInteract);
+    }
+  }
+}

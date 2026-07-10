@@ -1,0 +1,50 @@
+import Phaser from "phaser";
+import { row, buildGridTexture } from "./PixelGrid";
+import { Palette } from "../data/palette";
+
+const W = 16;
+const H = 26;
+
+/** Simple static chibi villager: hair color and clothing color are parametrized per NPC. */
+export function generateVillagerTexture(
+  scene: Phaser.Scene,
+  key: string,
+  hairColor: number,
+  clothColor: number,
+): void {
+  if (scene.textures.exists(key)) return;
+  const colors = {
+    R: hairColor,
+    r: Phaser.Display.Color.ValueToColor(hairColor).darken(20).color,
+    F: Palette.skin,
+    E: Palette.eyeIris,
+    C: clothColor,
+    c: Phaser.Display.Color.ValueToColor(clothColor).darken(20).color,
+    b: 0x14101f,
+  };
+  const g: string[] = [];
+  g.push(row(W, [[5, 10, "R"]])); // 0 hair top
+  g.push(row(W, [[4, 11, "R"]])); // 1
+  g.push(row(W, [[4, 4, "R"], [5, 10, "F"], [11, 11, "R"]])); // 2
+  g.push(row(W, [[3, 4, "R"], [5, 10, "F"], [11, 12, "R"]])); // 3
+  g.push(row(W, [[3, 4, "R"], [5, 6, "F"], [7, 7, "E"], [8, 9, "F"], [10, 10, "E"], [11, 12, "R"]])); // 4 eyes
+  g.push(row(W, [[3, 4, "R"], [5, 10, "F"], [11, 12, "R"]])); // 5
+  g.push(row(W, [[4, 11, "F"]])); // 6 chin
+  g.push(row(W, [[5, 10, "C"]])); // 7 collar
+  g.push(row(W, [[3, 4, "c"], [5, 10, "C"], [11, 12, "c"]])); // 8 shoulders
+  g.push(row(W, [[2, 4, "C"], [5, 10, "C"], [11, 13, "C"]])); // 9
+  g.push(row(W, [[2, 4, "C"], [5, 10, "C"], [11, 13, "C"]])); // 10
+  g.push(row(W, [[2, 4, "F"], [5, 10, "C"], [11, 13, "F"]])); // 11 hands
+  g.push(row(W, [[4, 11, "C"]])); // 12
+  g.push(row(W, [[4, 11, "C"]])); // 13
+  g.push(row(W, [[3, 12, "C"]])); // 14
+  g.push(row(W, [[3, 12, "c"]])); // 15
+  g.push(row(W, [[3, 12, "C"]])); // 16
+  g.push(row(W, [[3, 12, "C"]])); // 17
+  g.push(row(W, [[5, 7, "b"], [9, 11, "b"]])); // 18 feet
+  g.push(row(W, [[5, 7, "b"], [9, 11, "b"]])); // 19
+  buildGridTexture(scene, key, g, colors);
+}
+
+export const VILLAGER_WIDTH = W;
+export const VILLAGER_HEIGHT = H;
