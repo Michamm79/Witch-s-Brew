@@ -33,10 +33,13 @@ export class Villager extends Phaser.GameObjects.Container {
     this.nameTag = scene.add
       .text(0, 6, def.name, {
         fontFamily: "monospace",
-        fontSize: "8px",
+        fontSize: "16px",
         color: "#2a2030",
+        backgroundColor: "#ead9b6cc",
+        padding: { x: 3, y: 1 },
       })
-      .setOrigin(0.5, 0);
+      .setOrigin(0.5, 0)
+      .setScale(0.35);
     this.nameTag.setVisible(false);
     this.add(this.nameTag);
 
