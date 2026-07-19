@@ -1,15 +1,28 @@
 import Phaser from "phaser";
 import { TILE } from "../data/palette";
-import { MAP_W, MAP_H, Houses, Well, IngredientSpawns, CauldronSpot, PlayerStart } from "../data/townMap";
+import {
+  MAP_W,
+  MAP_H,
+  FOREST_ROWS,
+  TOWN_Y_OFFSET,
+  Houses,
+  Well,
+  Trees,
+  IngredientSpawns,
+  CauldronSpot,
+  PlayerStart,
+} from "../data/townMap";
 import { Villagers } from "../data/villagers";
 import { Player } from "../entities/Player";
 import { Villager } from "../entities/Villager";
 import { IngredientPickup } from "../entities/IngredientPickup";
 import { generateVillagerTexture } from "../gfx/VillagerSprites";
+import { TREE_TRUNK_TOP, TREE_HEIGHT } from "../gfx/ForestSprites";
 import type { GameState } from "../systems/GameState";
 import { GAME_STATE_KEY } from "../systems/GameState";
 import { JoystickVector } from "../systems/SharedInput";
 import { Ingredients } from "../data/ingredients";
+import type { SaveData } from "../systems/SaveGame";
 
 interface SolidRect {
   x1: number;
@@ -36,7 +49,7 @@ export class TownScene extends Phaser.Scene {
     super("Town");
   }
 
-  create(): void {
+  create(data: { loadSave?: SaveData; showTutorial?: boolean }): void {
     this.gameState = this.registry.get(GAME_STATE_KEY) as GameState;
 
     for (const v of Villagers) {
@@ -44,13 +57,27 @@ export class TownScene extends Phaser.Scene {
     }
 
     this.buildGround();
+    this.buildTrees();
     this.buildHouses();
     this.buildWell();
     this.buildCauldron();
     this.buildVillagers();
     this.buildPickups();
 
-    this.player = new Player(this, PlayerStart.x * TILE, PlayerStart.y * TILE);
+    let startX = PlayerStart.x * TILE;
+    let startY = PlayerStart.y * TILE;
+
+    if (data.loadSave) {
+      this.gameState.loadSnapshot(data.loadSave.snapshot);
+      startX = data.loadSave.player.x;
+      startY = data.loadSave.player.y;
+      for (const v of this.villagers) {
+        const saved = data.loadSave.villagerOrders[v.def.id];
+        if (saved !== undefined) v.setOrderIndex(saved);
+      }
+    }
+
+    this.player = new Player(this, startX, startY);
 
     const worldW = MAP_W * TILE;
     const worldH = MAP_H * TILE;
@@ -72,7 +99,22 @@ export class TownScene extends Phaser.Scene {
       interact: kb.addKey(Phaser.Input.Keyboard.KeyCodes.E),
     };
 
-    this.scene.launch("UI", { gameState: this.gameState, townScene: this });
+    this.scene.launch("UI", {
+      gameState: this.gameState,
+      townScene: this,
+      showTutorial: !data.loadSave && !!data.showTutorial,
+    });
+  }
+
+  /** Gathers everything needed to resume later: inventory/journal, player position, and each villager's order progress. */
+  buildSaveData(): Omit<SaveData, "version" | "savedAt"> {
+    const villagerOrders: Record<string, number> = {};
+    for (const v of this.villagers) villagerOrders[v.def.id] = v.getOrderIndex();
+    return {
+      snapshot: this.gameState.snapshot(),
+      player: { x: this.player.x, y: this.player.y },
+      villagerOrders,
+    };
   }
 
   private tileToWorld(tx: number, ty: number): { x: number; y: number } {
@@ -80,13 +122,40 @@ export class TownScene extends Phaser.Scene {
   }
 
   private buildGround(): void {
-    const variants = ["cobble-0", "cobble-1", "cobble-2"];
+    const cobbleVariants = ["cobble-0", "cobble-1", "cobble-2"];
+    const forestVariants = ["forest-floor-0", "forest-floor-1"];
+    const plainsVariants = ["plains-0", "plains-1"];
     for (let ty = 0; ty < MAP_H; ty++) {
       for (let tx = 0; tx < MAP_W; tx++) {
-        const isBorder = tx === 0 || ty === 0 || tx === MAP_W - 1 || ty === MAP_H - 1;
-        const key = isBorder ? "grass" : variants[(tx * 7 + ty * 13) % variants.length];
+        let key: string;
+        if (ty < FOREST_ROWS) {
+          key = forestVariants[(tx * 5 + ty * 11) % forestVariants.length];
+        } else if (ty < TOWN_Y_OFFSET) {
+          key = plainsVariants[(tx * 5 + ty * 11) % plainsVariants.length];
+        } else {
+          const isTownBorder = tx === 0 || tx === MAP_W - 1 || ty === MAP_H - 1;
+          key = isTownBorder ? "grass" : cobbleVariants[(tx * 7 + ty * 13) % cobbleVariants.length];
+        }
         this.add.image(tx * TILE, ty * TILE, key).setOrigin(0, 0).setDepth(-10000);
       }
+    }
+  }
+
+  private buildTrees(): void {
+    for (const t of Trees) {
+      const key = t.variant === "vine" ? (t.x % 2 === 0 ? "tree-vine-0" : "tree-vine-1") : t.x % 2 === 0 ? "tree-plain-0" : "tree-plain-1";
+      const baseX = t.x * TILE + TILE / 2;
+      const baseY = t.y * TILE + TILE;
+      // Anchor near the trunk's base so the tree sits on its tile and Y-sorts against the player correctly.
+      const originY = (TREE_HEIGHT - 2) / TREE_HEIGHT;
+      this.add.image(baseX, baseY, key).setOrigin(0.5, originY).setDepth(baseY);
+      const trunkHalf = 6;
+      this.solids.push({
+        x1: baseX - trunkHalf,
+        y1: baseY - (TREE_HEIGHT - TREE_TRUNK_TOP),
+        x2: baseX + trunkHalf,
+        y2: baseY,
+      });
     }
   }
 

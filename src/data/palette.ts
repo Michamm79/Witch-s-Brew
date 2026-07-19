@@ -24,11 +24,26 @@ export const Palette = {
   grassDark: 0x3c6231,
   houseWall: 0xd8c39c,
   houseWallShadow: 0xb8a37c,
-  houseRoof: 0x8a3b30,
-  houseRoofDark: 0x6e2c23,
+  houseRoof: 0xc06a3a,
+  houseRoofDark: 0x8f4726,
+  houseRoofHighlight: 0xdb8c56,
   houseDoor: 0x4a3320,
   houseWindow: 0x6fb7c9,
   wellStone: 0x9a9488,
+
+  // Forest
+  treeCanopy: 0x2f6b3a,
+  treeCanopyDark: 0x21502a,
+  treeCanopyHighlight: 0x428f4c,
+  treeTrunk: 0x5a3f2c,
+  treeTrunkDark: 0x3d2a1d,
+  vine: 0x3d7a3f,
+  vineDark: 0x2a5c2c,
+  forestFloor: 0x35492e,
+  forestFloorDark: 0x293a23,
+  plains: 0x6a9c4f,
+  plainsDark: 0x548040,
+  plainsFlower: 0xe0708a,
 
   // UI
   parchment: 0xead9b6,

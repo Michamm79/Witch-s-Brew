@@ -10,6 +10,12 @@ export interface MixResult {
   ingredientsUsed: IngredientId[];
 }
 
+export interface GameStateSnapshot {
+  ingredientCounts: Array<[IngredientId, number]>;
+  potionCounts: Array<[PotionId, number]>;
+  discoveredRecipes: Array<[PotionId, IngredientId[]]>;
+}
+
 /**
  * Central game state: ingredient pouch, potion inventory, and the discovered-recipe journal.
  * Lives as a plain event-emitting class stored in the Phaser registry so every scene
@@ -93,6 +99,24 @@ export class GameState extends Phaser.Events.EventEmitter {
     this.potionCounts.set(id, have - 1);
     this.emit("inventory-changed");
     return true;
+  }
+
+  snapshot(): GameStateSnapshot {
+    return {
+      ingredientCounts: this.getAllIngredientCounts(),
+      potionCounts: this.getAllPotionCounts(),
+      discoveredRecipes: [...this.discoveredRecipes.entries()],
+    };
+  }
+
+  /** Replaces all current progress with a previously saved snapshot. */
+  loadSnapshot(snapshot: GameStateSnapshot): void {
+    this.ingredientCounts = new Map(snapshot.ingredientCounts);
+    this.potionCounts = new Map(snapshot.potionCounts);
+    this.discoveredRecipes = new Map(snapshot.discoveredRecipes);
+    this.discovered = new Set(snapshot.discoveredRecipes.map(([potion]) => potion));
+    this.failedCombosTried = new Set();
+    this.emit("inventory-changed");
   }
 }
 

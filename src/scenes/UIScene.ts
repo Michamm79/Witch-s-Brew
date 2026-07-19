@@ -1,9 +1,11 @@
 import Phaser from "phaser";
 import type { GameState } from "../systems/GameState";
+import { saveGame } from "../systems/SaveGame";
 import { Joystick } from "../ui/Joystick";
 import { JournalPanel } from "../ui/JournalPanel";
 import { InventoryPanel } from "../ui/InventoryPanel";
 import { CauldronPanel } from "../ui/CauldronPanel";
+import { TutorialPanel } from "../ui/TutorialPanel";
 import { Palette } from "../data/palette";
 import type { TownScene } from "./TownScene";
 
@@ -13,6 +15,7 @@ export class UIScene extends Phaser.Scene {
   private journalPanel!: JournalPanel;
   private inventoryPanel!: InventoryPanel;
   private cauldronPanel!: CauldronPanel;
+  private tutorialPanel!: TutorialPanel;
   private hintText!: Phaser.GameObjects.Text;
   private interactBtnBg!: Phaser.GameObjects.Arc;
   private toastContainer!: Phaser.GameObjects.Container;
@@ -22,7 +25,7 @@ export class UIScene extends Phaser.Scene {
     super("UI");
   }
 
-  create(data: { gameState: GameState; townScene: TownScene }): void {
+  create(data: { gameState: GameState; townScene: TownScene; showTutorial?: boolean }): void {
     this.gameState = data.gameState;
     this.townScene = data.townScene;
 
@@ -36,12 +39,15 @@ export class UIScene extends Phaser.Scene {
     this.journalPanel = new JournalPanel(this, this.gameState);
     this.inventoryPanel = new InventoryPanel(this, this.gameState);
     this.cauldronPanel = new CauldronPanel(this, this.gameState);
+    this.tutorialPanel = new TutorialPanel(this);
 
     this.events.on("open-cauldron", () => this.cauldronPanel.open());
     this.gameState.on("mix-success", (info: { potion: string; isNewDiscovery: boolean }) => {
       if (info.isNewDiscovery) this.showToast("New recipe added to your journal!");
     });
     this.events.on("order-delivered", (name: string) => this.showToast(`${name} is delighted with your potion!`));
+
+    if (data.showTutorial) this.tutorialPanel.open();
   }
 
   private buildHudButtons(): void {
@@ -49,12 +55,22 @@ export class UIScene extends Phaser.Scene {
     const y = 30;
     const spacing = 44;
 
+    const saveBtn = this.add.image(startX - spacing * 2, y, "icon-save").setScrollFactor(0).setInteractive({ useHandCursor: true }).setScale(1.6);
+    saveBtn.on("pointerup", () => {
+      const ok = saveGame(this.townScene.buildSaveData());
+      this.showToast(ok ? "Game saved!" : "Couldn't save - storage unavailable here.");
+    });
+
     const journalBtn = this.add.image(startX - spacing, y, "icon-journal").setScrollFactor(0).setInteractive({ useHandCursor: true }).setScale(1.6);
     journalBtn.on("pointerup", () => this.journalPanel.open());
 
     const inventoryBtn = this.add.image(startX, y, "icon-inventory").setScrollFactor(0).setInteractive({ useHandCursor: true }).setScale(1.6);
     inventoryBtn.on("pointerup", () => this.inventoryPanel.open());
 
+    this.add
+      .circle(startX - spacing * 2, y, 20, 0x000000, 0.15)
+      .setScrollFactor(0)
+      .setDepth(saveBtn.depth - 1);
     this.add
       .circle(startX - spacing, y, 20, 0x000000, 0.15)
       .setScrollFactor(0)

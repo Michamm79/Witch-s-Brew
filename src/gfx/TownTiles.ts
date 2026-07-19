@@ -57,9 +57,40 @@ function grassGrid(seed: number): string[] {
   return g.map((row) => row.join(""));
 }
 
+/** Forest floor: dark loamy ground with moss patches and leaf litter. */
+function forestFloorGrid(seed: number): string[] {
+  const rand = makeRand(seed);
+  const g: string[][] = Array.from({ length: T }, () => new Array(T).fill("b"));
+  for (let i = 0; i < 14; i++) {
+    const rx = Math.floor(rand() * T);
+    const ry = Math.floor(rand() * T);
+    g[ry][rx] = rand() < 0.5 ? "d" : "m";
+  }
+  return g.map((row) => row.join(""));
+}
+
+/** Open field grass: lighter than town-border grass, with scattered wildflowers. */
+function plainsGrid(seed: number): string[] {
+  const rand = makeRand(seed);
+  const g: string[][] = Array.from({ length: T }, () => new Array(T).fill("b"));
+  for (let i = 0; i < 8; i++) {
+    const rx = Math.floor(rand() * T);
+    const ry = Math.floor(rand() * T);
+    g[ry][rx] = "d";
+  }
+  for (let i = 0; i < 3; i++) {
+    const rx = Math.floor(rand() * T);
+    const ry = Math.floor(rand() * T);
+    g[ry][rx] = "f";
+  }
+  return g.map((row) => row.join(""));
+}
+
 export const TileKeys = {
   cobble: ["cobble-0", "cobble-1", "cobble-2"],
   grass: "grass",
+  forestFloor: ["forest-floor-0", "forest-floor-1"],
+  plains: ["plains-0", "plains-1"],
   wallH: "house-wall",
   wallShadow: "house-wall-shadow",
   roof: "house-roof",
@@ -85,6 +116,28 @@ export function generateTownTiles(scene: Phaser.Scene): void {
     b: Palette.grass,
     d: Palette.grassDark,
     t: 0x6fae5a,
+  });
+
+  buildGridTexture(scene, "forest-floor-0", forestFloorGrid(21), {
+    b: Palette.forestFloor,
+    d: Palette.forestFloorDark,
+    m: 0x3f5c37,
+  });
+  buildGridTexture(scene, "forest-floor-1", forestFloorGrid(64), {
+    b: Palette.forestFloor,
+    d: Palette.forestFloorDark,
+    m: 0x3f5c37,
+  });
+
+  buildGridTexture(scene, "plains-0", plainsGrid(31), {
+    b: Palette.plains,
+    d: Palette.plainsDark,
+    f: Palette.plainsFlower,
+  });
+  buildGridTexture(scene, "plains-1", plainsGrid(88), {
+    b: Palette.plains,
+    d: Palette.plainsDark,
+    f: Palette.plainsFlower,
   });
 
   // House wall: tudor-style timber frame - corner posts + mid beam over aged plaster
@@ -120,7 +173,7 @@ export function generateTownTiles(scene: Phaser.Scene): void {
   buildGridTexture(scene, "house-roof", roofRows, {
     r: Palette.houseRoof,
     e: Palette.houseRoofDark,
-    h: 0xa8503f,
+    h: Palette.houseRoofHighlight,
   });
 
   // Roof edge (bottom lip of roof, darker overhang with a highlighted drip edge)
@@ -142,7 +195,7 @@ export function generateTownTiles(scene: Phaser.Scene): void {
   buildGridTexture(scene, "house-roof-edge", roofEdgeRows, {
     r: Palette.houseRoof,
     e: Palette.houseRoofDark,
-    h: 0xa8503f,
+    h: Palette.houseRoofHighlight,
     o: 0xf0c080,
     d: Palette.houseRoofDark,
   });

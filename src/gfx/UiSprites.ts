@@ -74,6 +74,22 @@ export function generateUiTextures(scene: Phaser.Scene): void {
     row(S, []),
   ], { x: Palette.success });
 
+  // Save (floppy disk) icon
+  buildGridTexture(scene, "icon-save", [
+    row(S, [[2, 12, "b"]]),
+    row(S, [[2, 12, "b"]]),
+    row(S, [[2, 4, "b"], [5, 9, "w"], [10, 12, "b"]]),
+    row(S, [[2, 4, "b"], [5, 9, "w"], [10, 12, "b"]]),
+    row(S, [[2, 4, "b"], [5, 9, "w"], [10, 12, "b"]]),
+    row(S, [[2, 12, "b"]]),
+    row(S, [[3, 11, "p"]]),
+    row(S, [[3, 11, "p"]]),
+    row(S, [[3, 5, "p"], [6, 8, "s"], [9, 11, "p"]]),
+    row(S, [[3, 5, "p"], [6, 8, "s"], [9, 11, "p"]]),
+    row(S, [[3, 11, "p"]]),
+    row(S, [[2, 12, "b"]]),
+  ], { b: Palette.hatBlack, w: Palette.houseWindow, p: Palette.parchment, s: Palette.ink });
+
   // Speech bubble marker shown above villagers with an active order (generic "!"/potion request cue)
   buildGridTexture(scene, "speech-bubble", [
     row(S, [[3, 12, "w"]]),

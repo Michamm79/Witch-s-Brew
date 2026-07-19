@@ -60,6 +60,15 @@ export class Villager extends Phaser.GameObjects.Container {
     this.orderIcon.setTexture(potionTextureKey(this.currentOrder()));
   }
 
+  getOrderIndex(): number {
+    return this.orderIndex;
+  }
+
+  setOrderIndex(index: number): void {
+    this.orderIndex = index;
+    this.orderIcon.setTexture(potionTextureKey(this.currentOrder()));
+  }
+
   showNameTag(visible: boolean): void {
     this.nameTag.setVisible(visible);
   }
