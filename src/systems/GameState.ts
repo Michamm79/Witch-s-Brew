@@ -1,12 +1,14 @@
 import Phaser from "phaser";
 import type { IngredientId } from "../data/ingredients";
 import type { PotionId } from "../data/potions";
-import { findRecipe } from "../data/recipes";
+import { findRecipe, comboKey } from "../data/recipes";
 
 export interface MixResult {
   success: boolean;
   potion?: PotionId;
   isNewDiscovery?: boolean;
+  /** True when this exact combination was already tried and failed before - blocked before any ingredients were spent. */
+  alreadyKnownBad?: boolean;
   ingredientsUsed: IngredientId[];
 }
 
@@ -14,6 +16,8 @@ export interface GameStateSnapshot {
   ingredientCounts: Array<[IngredientId, number]>;
   potionCounts: Array<[PotionId, number]>;
   discoveredRecipes: Array<[PotionId, IngredientId[]]>;
+  failedCombos: string[];
+  villagerOrders: Array<[string, number]>;
 }
 
 /**
@@ -28,6 +32,7 @@ export class GameState extends Phaser.Events.EventEmitter {
   // Recipes are stored by their sorted-ingredient key so the journal can show exactly what was mixed.
   private discoveredRecipes = new Map<PotionId, IngredientId[]>();
   private failedCombosTried = new Set<string>();
+  private villagerOrders = new Map<string, number>();
 
   addIngredient(id: IngredientId, amount = 1): void {
     this.ingredientCounts.set(id, (this.ingredientCounts.get(id) ?? 0) + amount);
@@ -62,7 +67,15 @@ export class GameState extends Phaser.Events.EventEmitter {
     return this.failedCombosTried.size;
   }
 
-  /** Attempts to mix 1-3 ingredients. Consumes them regardless of outcome. */
+  /** True if this exact (unordered) set of ingredients has already been tried and failed. */
+  isKnownFailure(ingredients: IngredientId[]): boolean {
+    return this.failedCombosTried.has(comboKey(ingredients));
+  }
+
+  /**
+   * Attempts to mix 1-3 ingredients. A combination already known to fail is blocked
+   * before anything is spent. Otherwise ingredients are consumed regardless of outcome.
+   */
   mix(ingredients: IngredientId[]): MixResult {
     if (ingredients.length < 1 || ingredients.length > 3) {
       throw new Error("Can only mix between 1 and 3 ingredients");
@@ -71,13 +84,19 @@ export class GameState extends Phaser.Events.EventEmitter {
       const have = this.getIngredientCount(id);
       if (have <= 0) throw new Error(`Missing ingredient in pouch: ${id}`);
     }
+
+    if (this.isKnownFailure(ingredients)) {
+      this.emit("mix-blocked", ingredients);
+      return { success: false, alreadyKnownBad: true, ingredientsUsed: [] };
+    }
+
     for (const id of ingredients) {
       this.ingredientCounts.set(id, this.getIngredientCount(id) - 1);
     }
 
     const recipe = findRecipe(ingredients);
     if (!recipe) {
-      this.failedCombosTried.add([...ingredients].sort().join("+"));
+      this.failedCombosTried.add(comboKey(ingredients));
       this.emit("inventory-changed");
       this.emit("mix-failed", ingredients);
       return { success: false, ingredientsUsed: ingredients };
@@ -90,6 +109,15 @@ export class GameState extends Phaser.Events.EventEmitter {
     this.emit("inventory-changed");
     this.emit("mix-success", { potion: recipe.potion, isNewDiscovery, ingredientsUsed: ingredients });
     return { success: true, potion: recipe.potion, isNewDiscovery, ingredientsUsed: ingredients };
+  }
+
+  /** Villager order progress lives here (not on the Villager instances) so it survives scene transitions like entering the house. */
+  getVillagerOrder(villagerId: string): number {
+    return this.villagerOrders.get(villagerId) ?? 0;
+  }
+
+  setVillagerOrder(villagerId: string, index: number): void {
+    this.villagerOrders.set(villagerId, index);
   }
 
   /** Consumes one potion to fulfill a villager order. Returns false if none in stock. */
@@ -106,6 +134,8 @@ export class GameState extends Phaser.Events.EventEmitter {
       ingredientCounts: this.getAllIngredientCounts(),
       potionCounts: this.getAllPotionCounts(),
       discoveredRecipes: [...this.discoveredRecipes.entries()],
+      failedCombos: [...this.failedCombosTried],
+      villagerOrders: [...this.villagerOrders.entries()],
     };
   }
 
@@ -115,7 +145,8 @@ export class GameState extends Phaser.Events.EventEmitter {
     this.potionCounts = new Map(snapshot.potionCounts);
     this.discoveredRecipes = new Map(snapshot.discoveredRecipes);
     this.discovered = new Set(snapshot.discoveredRecipes.map(([potion]) => potion));
-    this.failedCombosTried = new Set();
+    this.failedCombosTried = new Set(snapshot.failedCombos ?? []);
+    this.villagerOrders = new Map(snapshot.villagerOrders ?? []);
     this.emit("inventory-changed");
   }
 }

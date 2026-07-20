@@ -19,15 +19,16 @@ export const Recipes: RecipeDef[] = [
   { potion: "invisibility", ingredients: ["batwing", "ravenfeather", "nightshade"] },
 ];
 
-function normalizedKey(ingredients: IngredientId[]): string {
+/** Order-independent identity for a set of ingredients, used to key both the recipe lookup and the failed-combo memory. */
+export function comboKey(ingredients: IngredientId[]): string {
   return [...ingredients].sort().join("+");
 }
 
 const RecipeLookup = new Map<string, RecipeDef>(
-  Recipes.map((r) => [normalizedKey(r.ingredients), r]),
+  Recipes.map((r) => [comboKey(r.ingredients), r]),
 );
 
 /** Returns the matching recipe for an unordered set of 1-3 ingredients, or undefined if none match. */
 export function findRecipe(ingredients: IngredientId[]): RecipeDef | undefined {
-  return RecipeLookup.get(normalizedKey(ingredients));
+  return RecipeLookup.get(comboKey(ingredients));
 }

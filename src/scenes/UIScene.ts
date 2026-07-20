@@ -7,11 +7,11 @@ import { InventoryPanel } from "../ui/InventoryPanel";
 import { CauldronPanel } from "../ui/CauldronPanel";
 import { TutorialPanel } from "../ui/TutorialPanel";
 import { Palette } from "../data/palette";
-import type { TownScene } from "./TownScene";
+import type { WorldScene } from "./WorldScene";
 
 export class UIScene extends Phaser.Scene {
   private gameState!: GameState;
-  private townScene!: TownScene;
+  private worldScene!: WorldScene;
   private journalPanel!: JournalPanel;
   private inventoryPanel!: InventoryPanel;
   private cauldronPanel!: CauldronPanel;
@@ -25,9 +25,9 @@ export class UIScene extends Phaser.Scene {
     super("UI");
   }
 
-  create(data: { gameState: GameState; townScene: TownScene; showTutorial?: boolean }): void {
+  create(data: { gameState: GameState; worldScene: WorldScene; showTutorial?: boolean }): void {
     this.gameState = data.gameState;
-    this.townScene = data.townScene;
+    this.worldScene = data.worldScene;
 
     new Joystick(this, 60, this.scale.height - 90);
 
@@ -50,6 +50,16 @@ export class UIScene extends Phaser.Scene {
     if (data.showTutorial) this.tutorialPanel.open();
   }
 
+  /** Called by whichever world scene (Town or House) just became active, without tearing this HUD scene down. */
+  bindWorldScene(scene: WorldScene): void {
+    this.worldScene = scene;
+  }
+
+  /** Hook for the interactive tutorial guide to react to entering the house (currently a no-op elsewhere). */
+  notifyEnteredHouse(): void {
+    this.events.emit("entered-house");
+  }
+
   private buildHudButtons(): void {
     const startX = this.scale.width - 30;
     const y = 30;
@@ -57,7 +67,7 @@ export class UIScene extends Phaser.Scene {
 
     const saveBtn = this.add.image(startX - spacing * 2, y, "icon-save").setScrollFactor(0).setInteractive({ useHandCursor: true }).setScale(1.6);
     saveBtn.on("pointerup", () => {
-      const ok = saveGame(this.townScene.buildSaveData());
+      const ok = saveGame(this.worldScene.buildSaveData());
       this.showToast(ok ? "Game saved!" : "Couldn't save - storage unavailable here.");
     });
 
@@ -87,7 +97,7 @@ export class UIScene extends Phaser.Scene {
     this.interactBtnBg = this.add.circle(x, y, 30, Palette.gold, 0.9).setScrollFactor(0).setDepth(10000);
     const icon = this.add.image(x, y, "icon-cauldron").setScrollFactor(0).setDepth(10001).setScale(1.4);
     const zone = this.add.zone(x, y, 70, 70).setScrollFactor(0).setInteractive({ useHandCursor: true }).setDepth(10002);
-    zone.on("pointerup", () => this.townScene.triggerInteract());
+    zone.on("pointerup", () => this.worldScene.triggerInteract());
     this.interactBtnBg.setVisible(false);
     icon.setVisible(false);
     zone.setVisible(false);
@@ -131,7 +141,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   update(): void {
-    const hint = this.townScene.getInteractionHint();
+    const hint = this.worldScene.getInteractionHint();
     this.hintText.setText(hint ?? "");
     this.hintText.setVisible(!!hint);
     const showInteract = !!hint;

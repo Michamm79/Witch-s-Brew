@@ -1,10 +1,12 @@
 import type { GameStateSnapshot } from "./GameState";
 
+export type SavedScene = "Town" | "House";
+
 export interface SaveData {
   version: 1;
   snapshot: GameStateSnapshot;
   player: { x: number; y: number };
-  villagerOrders: Record<string, number>;
+  scene: SavedScene;
   savedAt: number;
 }
 

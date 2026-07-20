@@ -102,6 +102,7 @@ export class MenuScene extends Phaser.Scene {
       loadSave = loadGame();
     }
     this.registry.set(GAME_STATE_KEY, gameState);
-    this.scene.start("Town", { loadSave: loadSave ?? undefined, showTutorial: !!opts.showTutorial });
+    const targetScene = loadSave?.scene === "House" ? "House" : "Town";
+    this.scene.start(targetScene, { loadSave: loadSave ?? undefined, showTutorial: !!opts.showTutorial });
   }
 }

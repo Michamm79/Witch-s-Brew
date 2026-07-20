@@ -14,6 +14,9 @@ export class CauldronPanel {
   private stockRow: Phaser.GameObjects.Container;
   private resultArea: Phaser.GameObjects.Container;
   private mixButton: Phaser.GameObjects.Container;
+  private mixButtonBg!: Phaser.GameObjects.Graphics;
+  private mixButtonZone!: Phaser.GameObjects.Zone;
+  private warningText!: Phaser.GameObjects.Text;
   private selected: IngredientId[] = [];
   private scene: Phaser.Scene;
 
@@ -37,14 +40,25 @@ export class CauldronPanel {
     this.slotsRow = scene.add.container(0, top + 34);
     this.panel.container.add(this.slotsRow);
 
-    this.mixButton = this.buildMixButton(scene, top + 88);
+    this.warningText = scene.add
+      .text(0, top + 66, "", {
+        fontFamily: "monospace",
+        fontSize: "10px",
+        color: `#${Palette.danger.toString(16).padStart(6, "0")}`,
+        align: "center",
+        wordWrap: { width: this.panel.contentWidth - 20 },
+      })
+      .setOrigin(0.5, 0);
+    this.panel.container.add(this.warningText);
+
+    this.mixButton = this.buildMixButton(scene, top + 100);
     this.panel.container.add(this.mixButton);
 
-    this.resultArea = scene.add.container(0, top + 130);
+    this.resultArea = scene.add.container(0, top + 142);
     this.panel.container.add(this.resultArea);
 
     const stockLabel = scene.add
-      .text(-this.panel.contentWidth / 2, top + 190, "Your Pouch", {
+      .text(-this.panel.contentWidth / 2, top + 202, "Your Pouch", {
         fontFamily: "Georgia, serif",
         fontSize: "14px",
         color: `#${Palette.ink.toString(16).padStart(6, "0")}`,
@@ -53,12 +67,13 @@ export class CauldronPanel {
       .setOrigin(0, 0);
     this.panel.container.add(stockLabel);
 
-    this.stockRow = scene.add.container(0, top + 214);
+    this.stockRow = scene.add.container(0, top + 226);
     this.panel.container.add(this.stockRow);
 
     this.gameState.on("inventory-changed", () => this.renderStock());
     this.renderSlots();
     this.renderStock();
+    this.refreshWarning();
   }
 
   open(): void {
@@ -66,6 +81,7 @@ export class CauldronPanel {
     this.renderSlots();
     this.resultArea.removeAll(true);
     this.renderStock();
+    this.refreshWarning();
     this.panel.setOpen(true);
   }
 
@@ -81,7 +97,21 @@ export class CauldronPanel {
     const zone = scene.add.zone(0, 0, 100, 28).setInteractive({ useHandCursor: true });
     c.add(zone);
     zone.on("pointerup", () => this.doMix());
+    this.mixButtonBg = bg;
+    this.mixButtonZone = zone;
     return c;
+  }
+
+  /** Greys out Mix and shows an inline caution when the current selection is a combo already known to fail. */
+  private refreshWarning(): void {
+    const knownBad = this.selected.length > 0 && this.gameState.isKnownFailure(this.selected);
+    this.warningText.setText(knownBad ? "You've already tried this - it didn't work. Pick something else." : "");
+    this.mixButtonBg.setAlpha(knownBad ? 0.4 : 1);
+    if (knownBad) {
+      this.mixButtonZone.disableInteractive();
+    } else {
+      this.mixButtonZone.setInteractive({ useHandCursor: true });
+    }
   }
 
   private renderSlots(): void {
@@ -102,6 +132,7 @@ export class CauldronPanel {
         icon.on("pointerup", () => {
           this.selected.splice(i, 1);
           this.renderSlots();
+          this.refreshWarning();
         });
         this.slotsRow.add(icon);
       }
@@ -129,6 +160,7 @@ export class CauldronPanel {
           this.selected.push(id);
           this.renderSlots();
           this.renderStock();
+          this.refreshWarning();
         });
       }
       this.stockRow.add(icon);
@@ -145,19 +177,36 @@ export class CauldronPanel {
   }
 
   private doMix(): void {
-    if (this.selected.length === 0) return;
+    if (this.selected.length === 0 || this.gameState.isKnownFailure(this.selected)) return;
     const used = [...this.selected];
     const result = this.gameState.mix(used);
     this.selected = [];
     this.renderSlots();
     this.renderStock();
+    this.refreshWarning();
     this.resultArea.removeAll(true);
 
     if (result.success && result.potion) {
       this.playSuccessFx(result.potion, result.isNewDiscovery ?? false);
+    } else if (result.alreadyKnownBad) {
+      this.playAlreadyKnownFx();
     } else {
       this.playExplosionFx();
     }
+  }
+
+  private playAlreadyKnownFx(): void {
+    const label = this.scene.add
+      .text(0, 20, "You already know this doesn't work.", {
+        fontFamily: "Georgia, serif",
+        fontSize: "13px",
+        color: `#${Palette.danger.toString(16).padStart(6, "0")}`,
+        align: "center",
+        fontStyle: "bold",
+        wordWrap: { width: this.panel.contentWidth - 20 },
+      })
+      .setOrigin(0.5, 0);
+    this.resultArea.add(label);
   }
 
   private playSuccessFx(potionId: PotionId, isNew: boolean): void {

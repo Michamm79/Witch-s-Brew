@@ -6,10 +6,11 @@ import {
   FOREST_ROWS,
   TOWN_Y_OFFSET,
   Houses,
+  WitchHouse,
+  WitchHouseDoor,
   Well,
   Trees,
   IngredientSpawns,
-  CauldronSpot,
   PlayerStart,
 } from "../data/townMap";
 import { Villagers } from "../data/villagers";
@@ -23,6 +24,8 @@ import { GAME_STATE_KEY } from "../systems/GameState";
 import { JoystickVector } from "../systems/SharedInput";
 import { Ingredients } from "../data/ingredients";
 import type { SaveData } from "../systems/SaveGame";
+import type { WorldScene } from "./WorldScene";
+import type { UIScene } from "./UIScene";
 
 interface SolidRect {
   x1: number;
@@ -34,23 +37,26 @@ interface SolidRect {
 const PLAYER_RADIUS = 6;
 const INTERACT_RANGE = 22;
 
-export class TownScene extends Phaser.Scene {
+export class TownScene extends Phaser.Scene implements WorldScene {
   private gameState!: GameState;
   private player!: Player;
   private keys!: { [key: string]: Phaser.Input.Keyboard.Key };
   private solids: SolidRect[] = [];
   private pickups: IngredientPickup[] = [];
   private villagers: Villager[] = [];
-  private cauldronPos = { x: 0, y: 0 };
+  private witchHouseDoorPos = { x: 0, y: 0 };
   private nearestVillager: Villager | null = null;
-  private nearCauldron = false;
+  private nearWitchHouseDoor = false;
 
   constructor() {
     super("Town");
   }
 
-  create(data: { loadSave?: SaveData; showTutorial?: boolean }): void {
+  create(data: { loadSave?: SaveData; showTutorial?: boolean; spawnAt?: { x: number; y: number } }): void {
     this.gameState = this.registry.get(GAME_STATE_KEY) as GameState;
+    this.solids = [];
+    this.villagers = [];
+    this.pickups = [];
 
     for (const v of Villagers) {
       generateVillagerTexture(this, `villager-${v.id}`, v.hairColor, v.clothColor);
@@ -60,7 +66,7 @@ export class TownScene extends Phaser.Scene {
     this.buildTrees();
     this.buildHouses();
     this.buildWell();
-    this.buildCauldron();
+    this.buildWitchHouse();
     this.buildVillagers();
     this.buildPickups();
 
@@ -71,10 +77,9 @@ export class TownScene extends Phaser.Scene {
       this.gameState.loadSnapshot(data.loadSave.snapshot);
       startX = data.loadSave.player.x;
       startY = data.loadSave.player.y;
-      for (const v of this.villagers) {
-        const saved = data.loadSave.villagerOrders[v.def.id];
-        if (saved !== undefined) v.setOrderIndex(saved);
-      }
+    } else if (data.spawnAt) {
+      startX = data.spawnAt.x;
+      startY = data.spawnAt.y;
     }
 
     this.player = new Player(this, startX, startY);
@@ -99,21 +104,23 @@ export class TownScene extends Phaser.Scene {
       interact: kb.addKey(Phaser.Input.Keyboard.KeyCodes.E),
     };
 
-    this.scene.launch("UI", {
-      gameState: this.gameState,
-      townScene: this,
-      showTutorial: !data.loadSave && !!data.showTutorial,
-    });
+    if (this.scene.isActive("UI")) {
+      (this.scene.get("UI") as UIScene).bindWorldScene(this);
+    } else {
+      this.scene.launch("UI", {
+        gameState: this.gameState,
+        worldScene: this,
+        showTutorial: !data.loadSave && !!data.showTutorial,
+      });
+    }
   }
 
-  /** Gathers everything needed to resume later: inventory/journal, player position, and each villager's order progress. */
+  /** Gathers everything needed to resume later: inventory/journal/villager progress and player position. */
   buildSaveData(): Omit<SaveData, "version" | "savedAt"> {
-    const villagerOrders: Record<string, number> = {};
-    for (const v of this.villagers) villagerOrders[v.def.id] = v.getOrderIndex();
     return {
       snapshot: this.gameState.snapshot(),
       player: { x: this.player.x, y: this.player.y },
-      villagerOrders,
+      scene: "Town",
     };
   }
 
@@ -205,25 +212,48 @@ export class TownScene extends Phaser.Scene {
     this.solids.push({ x1: wp.x - 7, y1: wp.y - 7, x2: wp.x + 7, y2: wp.y + 7 });
   }
 
-  private buildCauldron(): void {
-    const p = this.tileToWorld(CauldronSpot.x, CauldronSpot.y);
-    this.cauldronPos = p;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
+  private buildWitchHouse(): void {
+    const h = WitchHouse;
+    for (let ry = 0; ry < 2; ry++) {
+      for (let rx = 0; rx < h.w; rx++) {
+        const key = ry === 1 ? "house-roof-edge" : "house-roof";
         this.add
-          .image(p.x + dx * TILE - TILE / 2, p.y + dy * TILE - TILE / 2, "path")
+          .image((h.x + rx) * TILE, (h.y - 2 + ry) * TILE, key)
           .setOrigin(0, 0)
-          .setDepth(-9000);
+          .setDepth((h.y - 2 + ry) * TILE - 1);
       }
     }
-    this.add.image(p.x, p.y, "cauldron").setOrigin(0.5, 0.85).setDepth(p.y);
-    this.solids.push({ x1: p.x - 10, y1: p.y - 10, x2: p.x + 10, y2: p.y + 6 });
+    const doorCol = Math.floor(h.w / 2);
+    for (let wy = 0; wy < h.h; wy++) {
+      for (let wx = 0; wx < h.w; wx++) {
+        const isDoor = wy === h.h - 1 && wx === doorCol;
+        const isWindow = wy === 0 && (wx === 0 || wx === h.w - 1);
+        const key = isDoor ? "house-door" : isWindow ? "house-window" : "house-wall";
+        this.add
+          .image((h.x + wx) * TILE, (h.y + wy) * TILE, key)
+          .setOrigin(0, 0)
+          .setDepth((h.y + wy) * TILE - 1);
+      }
+    }
+    // Solid everywhere except the door tile, so walking up to it feels like approaching a real doorway.
+    this.solids.push({ x1: h.x * TILE, y1: (h.y - 2) * TILE, x2: (h.x + h.w) * TILE, y2: (h.y + h.h - 1) * TILE });
+    for (let wx = 0; wx < h.w; wx++) {
+      if (wx === doorCol) continue;
+      this.solids.push({
+        x1: (h.x + wx) * TILE,
+        y1: (h.y + h.h - 1) * TILE,
+        x2: (h.x + wx + 1) * TILE,
+        y2: (h.y + h.h) * TILE,
+      });
+    }
+    this.witchHouseDoorPos = this.tileToWorld(WitchHouseDoor.x, WitchHouseDoor.y);
   }
 
   private buildVillagers(): void {
     for (const def of Villagers) {
       const p = this.tileToWorld(def.x, def.y);
       const v = new Villager(this, def, p.x, p.y, `villager-${def.id}`);
+      v.setOrderIndex(this.gameState.getVillagerOrder(def.id));
       this.villagers.push(v);
     }
   }
@@ -305,8 +335,8 @@ export class TownScene extends Phaser.Scene {
       }
     }
 
-    this.nearCauldron =
-      Phaser.Math.Distance.Between(this.player.x, this.player.y, this.cauldronPos.x, this.cauldronPos.y) < INTERACT_RANGE;
+    this.nearWitchHouseDoor =
+      Phaser.Math.Distance.Between(this.player.x, this.player.y, this.witchHouseDoorPos.x, this.witchHouseDoorPos.y) < INTERACT_RANGE;
 
     if (Phaser.Input.Keyboard.JustDown(this.keys.interact)) {
       this.triggerInteract();
@@ -323,8 +353,8 @@ export class TownScene extends Phaser.Scene {
 
   /** Called by the joystick UI's interact button as well as the E key. */
   triggerInteract(): void {
-    if (this.nearCauldron) {
-      this.scene.get("UI").events.emit("open-cauldron");
+    if (this.nearWitchHouseDoor) {
+      this.enterHouse();
       return;
     }
     if (this.nearestVillager) {
@@ -333,9 +363,14 @@ export class TownScene extends Phaser.Scene {
   }
 
   getInteractionHint(): string | null {
-    if (this.nearCauldron) return "Brew at the cauldron";
+    if (this.nearWitchHouseDoor) return "Enter your cottage";
     if (this.nearestVillager) return `Talk to ${this.nearestVillager.def.name}`;
     return null;
+  }
+
+  private enterHouse(): void {
+    this.scene.stop("Town");
+    this.scene.start("House", {});
   }
 
   private attemptDelivery(villager: Villager): void {
@@ -344,6 +379,7 @@ export class TownScene extends Phaser.Scene {
       this.gameState.deliverPotion(order);
       villager.playDeliveredFx();
       villager.advanceOrder();
+      this.gameState.setVillagerOrder(villager.def.id, villager.getOrderIndex());
       this.scene.get("UI").events.emit("order-delivered", villager.def.name);
     } else {
       villager.playRejectedFx();
