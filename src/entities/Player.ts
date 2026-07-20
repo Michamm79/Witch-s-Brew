@@ -62,11 +62,11 @@ export class Player extends Phaser.GameObjects.Sprite {
         break;
       case "left":
         this.setTexture(`witch-side-${this.animFrame}`);
-        this.setFlipX(true);
+        this.setFlipX(false);
         break;
       case "right":
         this.setTexture(`witch-side-${this.animFrame}`);
-        this.setFlipX(false);
+        this.setFlipX(true);
         break;
     }
   }
