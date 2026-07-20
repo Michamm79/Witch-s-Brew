@@ -230,4 +230,8 @@ export class HouseScene extends Phaser.Scene implements WorldScene {
       scene: "House",
     };
   }
+
+  getPlayerPosition(): { x: number; y: number } {
+    return { x: this.player.x, y: this.player.y };
+  }
 }

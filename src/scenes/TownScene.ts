@@ -124,6 +124,10 @@ export class TownScene extends Phaser.Scene implements WorldScene {
     };
   }
 
+  getPlayerPosition(): { x: number; y: number } {
+    return { x: this.player.x, y: this.player.y };
+  }
+
   private tileToWorld(tx: number, ty: number): { x: number; y: number } {
     return { x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 };
   }

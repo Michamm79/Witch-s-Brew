@@ -5,7 +5,7 @@ import { Joystick } from "../ui/Joystick";
 import { JournalPanel } from "../ui/JournalPanel";
 import { InventoryPanel } from "../ui/InventoryPanel";
 import { CauldronPanel } from "../ui/CauldronPanel";
-import { TutorialPanel } from "../ui/TutorialPanel";
+import { TutorialGuide } from "../ui/TutorialGuide";
 import { Palette } from "../data/palette";
 import type { WorldScene } from "./WorldScene";
 
@@ -15,7 +15,7 @@ export class UIScene extends Phaser.Scene {
   private journalPanel!: JournalPanel;
   private inventoryPanel!: InventoryPanel;
   private cauldronPanel!: CauldronPanel;
-  private tutorialPanel!: TutorialPanel;
+  private tutorialGuide!: TutorialGuide;
   private hintText!: Phaser.GameObjects.Text;
   private interactBtnBg!: Phaser.GameObjects.Arc;
   private toastContainer!: Phaser.GameObjects.Container;
@@ -39,15 +39,23 @@ export class UIScene extends Phaser.Scene {
     this.journalPanel = new JournalPanel(this, this.gameState);
     this.inventoryPanel = new InventoryPanel(this, this.gameState);
     this.cauldronPanel = new CauldronPanel(this, this.gameState);
-    this.tutorialPanel = new TutorialPanel(this);
+    this.tutorialGuide = new TutorialGuide(this);
 
     this.events.on("open-cauldron", () => this.cauldronPanel.open());
+    this.events.on("entered-house", () => this.tutorialGuide.onEnteredHouse());
+    this.gameState.on("inventory-changed", () => this.tutorialGuide.onInventoryChanged(this.gameState));
     this.gameState.on("mix-success", (info: { potion: string; isNewDiscovery: boolean }) => {
       if (info.isNewDiscovery) this.showToast("New recipe added to your journal!");
+      this.tutorialGuide.onMixAttempt();
     });
-    this.events.on("order-delivered", (name: string) => this.showToast(`${name} is delighted with your potion!`));
+    this.gameState.on("mix-failed", () => this.tutorialGuide.onMixAttempt());
+    this.gameState.on("mix-blocked", () => this.tutorialGuide.onMixAttempt());
+    this.events.on("order-delivered", (name: string) => {
+      this.showToast(`${name} is delighted with your potion!`);
+      this.tutorialGuide.onDelivered();
+    });
 
-    if (data.showTutorial) this.tutorialPanel.open();
+    if (data.showTutorial) this.tutorialGuide.start();
   }
 
   /** Called by whichever world scene (Town or House) just became active, without tearing this HUD scene down. */
@@ -55,7 +63,7 @@ export class UIScene extends Phaser.Scene {
     this.worldScene = scene;
   }
 
-  /** Hook for the interactive tutorial guide to react to entering the house (currently a no-op elsewhere). */
+  /** The world scene calls this on create() so the tutorial guide can react to reaching the house. */
   notifyEnteredHouse(): void {
     this.events.emit("entered-house");
   }
@@ -141,6 +149,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   update(): void {
+    this.tutorialGuide.tick(this.worldScene.getPlayerPosition());
     const hint = this.worldScene.getInteractionHint();
     this.hintText.setText(hint ?? "");
     this.hintText.setVisible(!!hint);

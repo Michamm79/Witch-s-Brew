@@ -5,4 +5,5 @@ export interface WorldScene extends Phaser.Scene {
   triggerInteract(): void;
   getInteractionHint(): string | null;
   buildSaveData(): Omit<SaveData, "version" | "savedAt">;
+  getPlayerPosition(): { x: number; y: number };
 }
