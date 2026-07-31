@@ -32,3 +32,28 @@ const RecipeLookup = new Map<string, RecipeDef>(
 export function findRecipe(ingredients: IngredientId[]): RecipeDef | undefined {
   return RecipeLookup.get(comboKey(ingredients));
 }
+
+function multisetCounts(ids: IngredientId[]): Map<IngredientId, number> {
+  const m = new Map<IngredientId, number>();
+  for (const id of ids) m.set(id, (m.get(id) ?? 0) + 1);
+  return m;
+}
+
+/**
+ * True if adding `candidate` to `current` could still lead to some hidden recipe
+ * (i.e. current+candidate is a sub-multiset of that recipe's ingredients). Used to
+ * hint which pouch items are worth trying next, without revealing the recipe itself.
+ */
+export function canExtendToRecipe(current: IngredientId[], candidate: IngredientId): boolean {
+  const combined = [...current, candidate];
+  if (combined.length > 3) return false;
+  const combinedCounts = multisetCounts(combined);
+  return Recipes.some((r) => {
+    if (r.ingredients.length < combined.length) return false;
+    const recipeCounts = multisetCounts(r.ingredients);
+    for (const [id, count] of combinedCounts) {
+      if ((recipeCounts.get(id) ?? 0) < count) return false;
+    }
+    return true;
+  });
+}

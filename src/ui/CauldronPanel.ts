@@ -3,6 +3,7 @@ import type { GameState } from "../systems/GameState";
 import { createPanel, type PanelHandle } from "./Panel";
 import type { IngredientId } from "../data/ingredients";
 import { Potions, type PotionId } from "../data/potions";
+import { canExtendToRecipe } from "../data/recipes";
 import { ingredientTextureKey, potionTextureKey } from "../gfx/ItemSprites";
 import { Palette } from "../data/palette";
 
@@ -17,6 +18,7 @@ export class CauldronPanel {
   private mixButtonBg!: Phaser.GameObjects.Graphics;
   private mixButtonZone!: Phaser.GameObjects.Zone;
   private warningText!: Phaser.GameObjects.Text;
+  private hintLabel!: Phaser.GameObjects.Text;
   private selected: IngredientId[] = [];
   private scene: Phaser.Scene;
 
@@ -66,6 +68,15 @@ export class CauldronPanel {
       })
       .setOrigin(0, 0);
     this.panel.container.add(stockLabel);
+
+    this.hintLabel = scene.add
+      .text(this.panel.contentWidth / 2, top + 202, "", {
+        fontFamily: "monospace",
+        fontSize: "9px",
+        color: `#${Palette.gold.toString(16).padStart(6, "0")}`,
+      })
+      .setOrigin(1, 0);
+    this.panel.container.add(this.hintLabel);
 
     this.stockRow = scene.add.container(0, top + 226);
     this.panel.container.add(this.stockRow);
@@ -132,6 +143,7 @@ export class CauldronPanel {
         icon.on("pointerup", () => {
           this.selected.splice(i, 1);
           this.renderSlots();
+          this.renderStock();
           this.refreshWarning();
         });
         this.slotsRow.add(icon);
@@ -141,6 +153,8 @@ export class CauldronPanel {
 
   private renderStock(): void {
     this.stockRow.removeAll(true);
+    const hintActive = this.selected.length > 0 && this.selected.length < MAX_SLOTS;
+    this.hintLabel.setText(hintActive ? "✨ glowing = worth trying" : "");
     const ingredients = this.gameState.getAllIngredientCounts();
     const cols = 5;
     const cellW = this.panel.contentWidth / cols;
@@ -152,8 +166,23 @@ export class CauldronPanel {
       const usedAlready = this.selected.filter((s) => s === id).length;
       const remaining = count - usedAlready;
 
+      const hinting = remaining > 0 && this.selected.length > 0 && this.selected.length < MAX_SLOTS;
+      const compatible = hinting && canExtendToRecipe(this.selected, id);
+      if (compatible) {
+        const glow = this.scene.add.graphics();
+        glow.fillStyle(Palette.gold, 0.35);
+        glow.fillCircle(cx, cy, 18);
+        this.stockRow.add(glow);
+      }
+
       const icon = this.scene.add.image(cx, cy, ingredientTextureKey(id)).setScale(1.7);
-      icon.setAlpha(remaining > 0 ? 1 : 0.3);
+      if (remaining <= 0) {
+        icon.setAlpha(0.3);
+      } else if (hinting && !compatible) {
+        icon.setAlpha(0.55);
+      } else {
+        icon.setAlpha(1);
+      }
       if (remaining > 0 && this.selected.length < MAX_SLOTS) {
         icon.setInteractive({ useHandCursor: true });
         icon.on("pointerup", () => {
